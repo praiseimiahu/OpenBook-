@@ -30,11 +30,20 @@
         "FOREGROUND_SERVICE_LOCATION",
         "POST_NOTIFICATIONS",
         "ACCESS_NETWORK_STATE"
-      ]
+      ],
+      "googleServicesFile": "./google-services.json"
     },
     "extra": {
       "eas": {
         "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+      },
+      "firebase": {
+        "apiKey": "AIzaSyDplKxz-QbxSu0cGEp___njgyzgU8IxyRE",
+        "authDomain": "openbook-390b1.firebaseapp.com",
+        "projectId": "openbook-390b1",
+        "storageBucket": "openbook-390b1.firebasestorage.app",
+        "messagingSenderId": "649839365448",
+        "appId": "1:649839365448:android:9ad2d3b7b343aad96df77d"
       }
     },
     "plugins": [

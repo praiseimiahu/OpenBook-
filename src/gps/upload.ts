@@ -41,10 +41,12 @@ export async function drainQueue(): Promise<{ uploaded: number; bytes: number; r
         createdAt: item.createdAt,
         driverEmail: context?.driverEmail ?? null,
         ownerEmail: context?.ownerEmail ?? null,
+        driverId: context?.driverId ?? null,
+        ownerId: context?.ownerId ?? null,
+        vehicleId: context?.vehicleId ?? null,
         payload: item.payload as Record<string, unknown>,
       };
-      // TODO(firebase-rules): restrict writes to the signed-in driver and
-      // reads to that driver + their owner once Auth is wired (Phase 1.5).
+      // firestore.rules: only the signed-in driver writes; driver + his owner read.
       await addDoc(collection(db, COLLECTION[item.kind]), doc);
       bytes += JSON.stringify(doc).length;
       done.push(item.id);

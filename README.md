@@ -21,7 +21,28 @@ npx expo start        # scan QR with Expo Go for UI check
 ```
 Note: background GPS + FCM need a development/EAS build, not Expo Go (Phase 2).
 
-## Firebase setup — exact steps for Osas
+## Firebase — WIRED (project openbook-390b1, package com.osas.openbook)
+- `google-services.json` in project root (gitignored), referenced by
+  `app.json` android.googleServicesFile. Config values extracted into
+  `.env` (gitignored) + public identifiers in `app.json` extra.firebase.
+- Real Auth email/password (owner create, driver invite signup, login,
+  logout, AsyncStorage session persistence), Firestore users/vehicles/
+  invites/messages with read flags + red dots, offline GPS queue drains
+  to journeys/gaps/dutyLogs/dutyPoints, push-token registration on login
+  (native FCM token stored on users/{uid}.pushTokens; sending pushes
+  needs a server sender — Cloud Function/FCM HTTP v1 — not in app).
+- Demo fallback only if Firebase config is missing entirely.
+
+### Still to enable in Firebase console (Osas)
+1. **Authentication → Sign-in method → Email/Password → Enable → Save.**
+   Without this, create/login fail with operation-not-allowed.
+2. **Firestore Database → Create database → Production mode → Enable.**
+   Without this, all reads/writes fail.
+3. **Publish rules:** Firestore → Rules → paste `firestore.rules` →
+   Publish. (Or `firebase deploy --only firestore:rules` with Firebase CLI.)
+   Default production rules deny everything until this is done.
+
+## Firebase setup — exact steps for Osas (reference)
 1. Go to https://console.firebase.google.com → **Add project** → name it `OpenBook` → create.
 2. In the project: **Build → Authentication → Get started → Sign-in method → Email/Password → Enable → Save.**
 3. **Build → Firestore Database → Create database → Production mode → choose a region → Enable.**

@@ -6,7 +6,7 @@ import { colors } from './theme';
 import { TYPE_META, TYPE_ORDER, type VehicleType } from './types';
 import { useStore } from './store';
 
-export type Route = 'landing' | 'login' | 'create' | 'invite' | 'home' | 'gps' | 'profile' | 'chat';
+export type Route = 'landing' | 'login' | 'create' | 'invite' | 'home' | 'gps' | 'profile' | 'chat' | 'worker';
 type Nav = (r: Route) => void;
 
 /** One phone screen, no scroll: small logo/word, all actions inside the box. */
@@ -42,9 +42,10 @@ export function Login({ nav }: { nav: Nav }) {
         <Text style={styles.title}>Log in</Text>
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
         <PasswordField value={password} onChangeText={setPassword} />
-        <Btn label="Log in" onPress={() => {
-          if (!emailOk(email) || password.length < 4) return Alert.alert('Check email and password');
-          login(email.trim()); nav('home');
+        <Btn label="Log in" onPress={async () => {
+          if (!emailOk(email) || password.length < 6) return Alert.alert('Check email and password (6+ characters)');
+          try { await login(email.trim(), password); nav('home'); }
+          catch (e) { Alert.alert('Log in failed', e instanceof Error ? e.message : 'Try again'); }
         }} />
         <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
         {demo && <DemoBanner />}
@@ -66,9 +67,10 @@ export function CreateAccount({ nav }: { nav: Nav }) {
         <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
         <PasswordField value={password} onChangeText={setPassword} />
-        <Btn label="Create account" onPress={() => {
-          if (!name.trim() || !emailOk(email) || password.length < 4) return Alert.alert('Fill name, email and password');
-          createOwner(name.trim(), email.trim()); nav('home');
+        <Btn label="Create account" onPress={async () => {
+          if (!name.trim() || !emailOk(email) || password.length < 6) return Alert.alert('Fill name, email and password (6+ characters)');
+          try { await createOwner(name.trim(), email.trim(), password); nav('home'); }
+          catch (e) { Alert.alert('Create account failed', e instanceof Error ? e.message : 'Try again'); }
         }} />
         <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
         {demo && <DemoBanner />}
@@ -92,11 +94,10 @@ export function InviteSignup({ nav }: { nav: Nav }) {
         <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
         <PasswordField value={password} onChangeText={setPassword} />
-        <Btn label="Join" onPress={() => {
-          const clean = code.trim().split('/').pop() ?? '';
-          if (!name.trim() || !emailOk(email) || password.length < 4) return Alert.alert('Fill every field');
-          if (!joinAsDriver(name.trim(), email.trim(), clean)) return Alert.alert('Invite code missing');
-          nav('home');
+        <Btn label="Join" onPress={async () => {
+          if (!name.trim() || !emailOk(email) || password.length < 6) return Alert.alert('Fill every field (password 6+ characters)');
+          try { await joinAsDriver(name.trim(), email.trim(), password, code); nav('home'); }
+          catch (e) { Alert.alert('Join failed', e instanceof Error ? e.message : 'Try again'); }
         }} />
         <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
         {demo && <DemoBanner />}
@@ -106,7 +107,7 @@ export function InviteSignup({ nav }: { nav: Nav }) {
 }
 
 export function OwnerHome({ nav }: { nav: Nav }) {
-  const { workers, invite, generateInvite, deleteInvite, demo, unreadForType, unreadForWorker } = useStore();
+  const { workers, invite, generateInvite, deleteInvite, demo, unreadForType, unreadForWorker, selectWorker } = useStore();
   const [openType, setOpenType] = useState<VehicleType | null>(null);
   const [type, setType] = useState<VehicleType>('bike');
   const [open, setOpen] = useState(false);
@@ -125,7 +126,10 @@ export function OwnerHome({ nav }: { nav: Nav }) {
             <Text style={{ color: colors.cream, fontSize: 16 }}>{TYPE_META[t].emoji} {TYPE_META[t].label}</Text>
           </Pressable>
         ))}
-        <Btn label="Generate link" onPress={() => { generateInvite(type); setCopied(false); }} />
+        <Btn label="Generate link" onPress={async () => {
+          try { await generateInvite(type); setCopied(false); }
+          catch (e) { Alert.alert('Could not generate link', e instanceof Error ? e.message : 'Try again'); }
+        }} />
         {invite && (
           <View style={{ gap: 8 }}>
             <View style={styles.input}><Text style={{ color: colors.cream }} selectable>{invite.link}</Text></View>
@@ -137,7 +141,7 @@ export function OwnerHome({ nav }: { nav: Nav }) {
                 }} />
               </View>
               <View style={{ flex: 1 }}>
-                <Btn small kind="ghost" label="Delete" onPress={deleteInvite} />
+                <Btn small kind="ghost" label="Delete" onPress={() => { void deleteInvite(); }} />
               </View>
             </View>
           </View>
@@ -162,7 +166,7 @@ export function OwnerHome({ nav }: { nav: Nav }) {
             {openType === t && typeWorkers.map((w) => {
               const wUnread = unreadForWorker(w.id);
               return (
-                <Pressable key={w.id} onPress={() => nav('chat')} style={[styles.card, styles.row, { justifyContent: 'space-between', marginLeft: 16 }]}>
+                <Pressable key={w.id} onPress={() => { selectWorker(w); nav('worker'); }} style={[styles.card, styles.row, { justifyContent: 'space-between', marginLeft: 16 }]}>
                   <Text style={styles.body}>{TYPE_META[w.type].emoji} {w.name} · {w.status}</Text>
                   {wUnread > 0 && <View style={local.dot}><Text style={local.dotText}>{wUnread}</Text></View>}
                 </Pressable>
@@ -194,7 +198,7 @@ export function DriverHome({ nav }: { nav: Nav }) {
         <View style={[styles.row, { justifyContent: 'space-between' }]}><Text style={styles.h2}>Talk to boss</Text>{driverUnread > 0 && <View style={local.dot}><Text style={local.dotText}>{driverUnread}</Text></View>}</View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {QUICK.map((q) => (
-            <Pressable key={q.label} onPress={() => { sendMessage(`${q.emoji} ${q.label}`); setSent(q.label); }}
+            <Pressable key={q.label} onPress={() => { void sendMessage(`${q.emoji} ${q.label}`).then(() => setSent(q.label)).catch((e) => Alert.alert('Not sent', e instanceof Error ? e.message : 'Try again')); }}
               style={[styles.btn, styles.btnDark, { flexGrow: 1, flexBasis: '45%' }]}>
               <Text style={styles.btnText}>{q.emoji} {q.label}</Text>
             </Pressable>
@@ -284,7 +288,7 @@ export function GpsScreen() {
 }
 
 export function Profile({ nav }: { nav: Nav }) {
-  const { user, workers, logout, switchProfile } = useStore();
+  const { user, workers, logout, switchProfile, demo } = useStore();
   const [menu, setMenu] = useState(false);
   if (!user) return null;
   const initials = user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
@@ -300,8 +304,8 @@ export function Profile({ nav }: { nav: Nav }) {
         </View>
         {menu && (
           <View style={{ gap: 8 }}>
-            <Btn small kind="dark" label="Switch profile" onPress={() => { switchProfile(); setMenu(false); nav('home'); }} />
-            <Btn small kind="ghost" label="Log out" onPress={() => { logout(); nav('landing'); }} />
+            {demo && <Btn small kind="dark" label="Switch profile" onPress={() => { switchProfile(); setMenu(false); nav('home'); }} />}
+            <Btn small kind="ghost" label="Log out" onPress={async () => { await logout(); nav('landing'); }} />
           </View>
         )}
         <View style={styles.row}>
@@ -338,19 +342,21 @@ export function Profile({ nav }: { nav: Nav }) {
 }
 
 export function Chat({ nav }: { nav: Nav }) {
-  const { user, messages, sendMessage, deleteMessage, markChatRead } = useStore();
-  useEffect(() => { markChatRead('bike-man'); }, []); // opening chat clears red dots both sides
+  const { user, messages, sendMessage, deleteMessage, markChatRead, selectedWorker } = useStore();
+  const threadId = user?.role === 'owner' ? (selectedWorker?.id ?? 'bike-man') : (user?.vehicleId ?? 'bike-man');
+  const thread = messages.filter((m) => m.workerId === threadId);
+  useEffect(() => { markChatRead(threadId); }, [threadId, messages.length]); // opening chat clears red dots
   const [text, setText] = useState('');
   const [revealed, setRevealed] = useState<string | null>(null);
   return (
     <View style={styles.screen}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <Text style={styles.h2}>{user?.role === 'driver' ? 'Chat with owner' : 'Chat with driver'}</Text>
+        <Text style={styles.h2}>{user?.role === 'driver' ? '💬 Talk to boss' : `💬 Talk to boss · ${selectedWorker?.name ?? 'driver'}`}</Text>
         <Btn small kind="ghost" label="Back" onPress={() => nav('home')} />
       </View>
       <Text style={styles.muted}>Press and hold a message to delete it for both sides.</Text>
       <FlatList
-        data={messages}
+        data={thread}
         keyExtractor={(m) => m.id}
         ListEmptyComponent={<Text style={styles.muted}>No messages yet.</Text>}
         renderItem={({ item }) => {
@@ -362,7 +368,7 @@ export function Chat({ nav }: { nav: Nav }) {
               <Text style={{ color: colors.cream, fontSize: 16 }}>{item.text}</Text>
               <Text style={styles.muted}>{item.at}</Text>
               {revealed === item.id && (
-                <Pressable onPress={() => { deleteMessage(item.id); setRevealed(null); }}
+                <Pressable onPress={() => { void deleteMessage(item.id).catch(() => undefined); setRevealed(null); }}
                   style={[styles.btn, { backgroundColor: '#B3261E', paddingVertical: 8, marginTop: 8 }]}>
                   <Text style={styles.btnText}>Delete for both sides</Text>
                 </Pressable>
@@ -374,7 +380,34 @@ export function Chat({ nav }: { nav: Nav }) {
       <View style={styles.row}>
         <TextInput value={text} onChangeText={setText} placeholder="Message" placeholderTextColor={colors.muted}
           style={[styles.input, { flex: 1 }]} />
-        <Btn small label="Send" onPress={() => { sendMessage(text); setText(''); }} />
+        <Btn small label="Send" onPress={() => { void sendMessage(text).then(() => setText('')).catch((e) => Alert.alert('Not sent', e instanceof Error ? e.message : 'Try again')); }} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Boss dashboard for one worker: Talk to boss chat at the VERY TOP
+ * (unread message visible without scrolling), then status, Start GPS,
+ * journeys below. Worker/driver dashboard unchanged.
+ */
+export function WorkerDashboard({ nav }: { nav: Nav }) {
+  const { selectedWorker, requestGpsStart, unreadForWorker } = useStore();
+  const [note, setNote] = useState('');
+  if (!selectedWorker) return null;
+  const w = selectedWorker;
+  const meta = TYPE_META[w.type];
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}><Chat nav={nav} /></View>
+      <View style={[styles.card, { margin: 16, marginTop: 0 }]}>
+        <Text style={styles.body}>{meta.emoji} {w.name} · {w.status} · last seen {w.lastSeen}{unreadForWorker(w.id) > 0 ? ' · 🔴 unread' : ''}</Text>
+        <Text style={styles.muted}>{w.journeysToday} {meta.journeyWord} today · {meta.gpsReading}</Text>
+        <Btn label="▶ Start GPS" onPress={async () => {
+          try { await requestGpsStart(w); setNote('Start GPS sent. If his data/phone is off it waits — it cannot force-start an offline phone. He sees ON DUTY and can stop.'); }
+          catch (e) { Alert.alert('Start GPS failed', e instanceof Error ? e.message : 'Try again'); }
+        }} />
+        {!!note && <Text style={styles.muted}>{note}</Text>}
       </View>
     </View>
   );

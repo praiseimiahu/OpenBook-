@@ -1,15 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { StoreProvider, useStore } from './src/store';
-import { Chat, CreateAccount, DriverHome, GpsScreen, InviteSignup, Landing, Login, OwnerHome, Profile, type Route } from './src/screens';
+import { Chat, CreateAccount, DriverHome, GpsScreen, InviteSignup, Landing, Login, OwnerHome, Profile, WorkerDashboard, type Route } from './src/screens';
 import { colors } from './src/theme';
 
 function Shell() {
-  const { user } = useStore();
+  const { user, authReady, totalUnread } = useStore();
   const [route, setRoute] = useState<Route>('landing');
   const nav = (r: Route) => setRoute(r);
-  const inApp = !!user && ['home', 'gps', 'profile', 'chat'].includes(route);
+  const inApp = !!user && ['home', 'gps', 'profile', 'chat', 'worker'].includes(route);
+  useEffect(() => { // persisted session lands straight Home; signed-out lands on landing
+    if (!authReady) return;
+    if (user && ['landing', 'login', 'create', 'invite'].includes(route)) setRoute('home');
+    if (!user && ['home', 'gps', 'profile', 'chat', 'worker'].includes(route)) setRoute('landing');
+  }, [authReady, user, route]);
   return (
     <SafeAreaView style={local.root}>
       <StatusBar style="light" />
@@ -30,12 +35,18 @@ function Shell() {
         {route === 'gps' && <GpsScreen />}
         {route === 'profile' && <Profile nav={nav} />}
         {route === 'chat' && <Chat nav={nav} />}
+        {route === 'worker' && <WorkerDashboard nav={nav} />}
       </View>
       {inApp && (
         <View style={local.tabs}>
           {([['home', '🏠', 'Home'], ['gps', '📖', 'GPS Map'], ['profile', '👤', 'Profile']] as [Route, string, string][]).map(([r, icon, label]) => (
             <Pressable key={r} onPress={() => nav(r)} style={local.tab}>
-              <Text style={{ fontSize: r === 'gps' ? 26 : 20 }}>{icon}</Text>
+              <View>
+                <Text style={{ fontSize: r === 'gps' ? 26 : 20 }}>{icon}</Text>
+                {r === 'home' && totalUnread > 0 && (
+                  <View style={local.dot}><Text style={local.dotText}>{totalUnread}</Text></View>
+                )}
+              </View>
               <Text style={{ color: route === r ? colors.red : colors.creamDim, fontWeight: '700', fontSize: 13 }}>{label}</Text>
             </Pressable>
           ))}
@@ -54,4 +65,6 @@ const local = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomColor: colors.line, borderBottomWidth: 1 },
   tabs: { flexDirection: 'row', borderTopColor: colors.line, borderTopWidth: 1, backgroundColor: colors.charcoalSoft, paddingVertical: 8 },
   tab: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4 },
+  dot: { position: 'absolute', top: -4, right: -14, backgroundColor: '#E03131', borderRadius: 10, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  dotText: { color: '#fff', fontSize: 11, fontWeight: '800' },
 });

@@ -2,6 +2,9 @@ export type VehicleType = 'bike' | 'taxi' | 'bus' | 'keke';
 export type Role = 'owner' | 'driver';
 
 export interface User {
+  uid?: string;
+  vehicleId?: string; // driver: his vehicle; owner: undefined
+  ownerId?: string; // driver: his boss uid
   name: string;
   email: string;
   role: Role;
@@ -10,7 +13,8 @@ export interface User {
 }
 
 export interface Worker {
-  id: string;
+  id: string; // vehicleId
+  driverId?: string;
   name: string;
   type: VehicleType;
   plate?: string;
@@ -26,8 +30,10 @@ export interface ChatMessage {
   at: string;
   /** worker thread this belongs to (demo: 'bike-man'); Firestore: vehicle/driver id */
   workerId: string;
-  /** read by the other side */
+  /** read by the other side (demo flag; Firestore uses readByOwner/readByDriver) */
   read: boolean;
+  readByOwner?: boolean;
+  readByDriver?: boolean;
 }
 
 export const TYPE_META: Record<

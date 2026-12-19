@@ -1,0 +1,88 @@
+rules_version = '2';
+// OpenBook: owner sees only his fleet; driver only his own vehicle/chat.
+// Same book, both sides — nobody else. No secret tracking.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isOwner() { return signedIn() && me().role == 'owner'; }
+    function isDriver() { return signedIn() && me().role == 'driver'; }
+
+    match /users/{uid} {
+      // Self; owner reads his drivers; driver reads his boss.
+      allow get: if signedIn() && (request.auth.uid == uid
+        || resource.data.ownerId == request.auth.uid
+        || me().ownerId == uid);
+      allow list: if isOwner() && resource.data.ownerId == request.auth.uid;
+      allow create: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if signedIn() && (resource.data.ownerId == request.auth.uid
+        || resource.data.driverId == request.auth.uid
+        || resource.data.driverId == null); // empty slot, for invite join check
+      allow list: if isOwner() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner() && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.driverId == null;
+      // Owner manages his vehicle; driver claims an empty slot as himself,
+      // then updates only status fields on his own vehicle.
+      allow update: if signedIn() && (
+        resource.data.ownerId == request.auth.uid
+        || (resource.data.driverId == null
+            && request.resource.data.driverId == request.auth.uid
+            && request.resource.data.ownerId == resource.data.ownerId
+            && request.resource.data.type == resource.data.type)
+        || (resource.data.driverId == request.auth.uid
+            && request.resource.data.driverId == resource.data.driverId
+            && request.resource.data.ownerId == resource.data.ownerId
+            && request.resource.data.type == resource.data.type));
+      allow delete: if isOwner() && resource.data.ownerId == request.auth.uid
+        && resource.data.driverId == null;
+    }
+
+    match /invites/{code} {
+      // Signed-in driver reads the code his boss sent to join; owner lists his.
+      allow get: if signedIn();
+      allow list: if isOwner() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner() && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if signedIn() && (
+        (resource.data.ownerId == request.auth.uid
+          && request.resource.data.status == 'revoked')
+        || (resource.data.status == 'pending'
+            && request.resource.data.status == 'redeemed'
+            && request.resource.data.redeemedBy == request.auth.uid
+            && request.resource.data.ownerId == resource.data.ownerId
+            && request.resource.data.vehicleId == resource.data.vehicleId));
+      allow delete: if false;
+    }
+
+    match /messages/{id} {
+      function participant() {
+        return signedIn() && (resource.data.ownerId == request.auth.uid
+          || resource.data.driverId == request.auth.uid);
+      }
+      allow get, list: if participant();
+      allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && (request.resource.data.ownerId == request.auth.uid
+            || request.resource.data.driverId == request.auth.uid);
+      // Read flags only (red dots); text never edited.
+      allow update: if participant()
+        && request.resource.data.text == resource.data.text
+        && request.resource.data.fromUid == resource.data.fromUid;
+      allow delete: if participant(); // delete for both sides
+    }
+
+    // GPS book: driver writes his own; driver + his owner read same records.
+    match /{col}/{id} {
+      allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
+      allow get, list: if signedIn() && (resource.data.driverId == request.auth.uid
+        || resource.data.ownerId == request.auth.uid);
+      allow update, delete: if false;
+    }
+  }
+}

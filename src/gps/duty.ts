@@ -161,6 +161,9 @@ export interface StartDutyOptions {
   type: VehicleType;
   driverEmail: string | null;
   ownerEmail: string | null;
+  driverId?: string | null;
+  ownerId?: string | null;
+  vehicleId?: string | null;
   startedBy: 'driver' | 'owner_request';
 }
 
@@ -186,7 +189,7 @@ export async function startDuty(opts: StartDutyOptions): Promise<{ duty: DutyLog
     uploadedBytes: 0, pointsRecorded: 0, journeysCounted: 0, gaps: 0,
     lastPointAt: null, lastLatitude: null, lastLongitude: null,
   };
-  await dutyStorage.setContext({ dutyId, type: opts.type, driverEmail: opts.driverEmail, ownerEmail: opts.ownerEmail });
+  await dutyStorage.setContext({ dutyId, type: opts.type, driverEmail: opts.driverEmail, ownerEmail: opts.ownerEmail, driverId: opts.driverId ?? null, ownerId: opts.ownerId ?? null, vehicleId: opts.vehicleId ?? null });
   await dutyStorage.setCounter(initialCounterState());
   await dutyStorage.setDuty(duty);
   await dutyStorage.enqueue([{ id: uid('duty'), kind: 'duty', dutyId, createdAt: duty.startedAt, payload: { ...duty, event: 'started' } }]);

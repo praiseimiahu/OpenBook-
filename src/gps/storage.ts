@@ -21,6 +21,9 @@ export interface DutyContext {
   type: VehicleType;
   driverEmail: string | null;
   ownerEmail: string | null;
+  driverId?: string | null;
+  ownerId?: string | null;
+  vehicleId?: string | null;
 }
 
 const MAX_QUEUE = 5000;
