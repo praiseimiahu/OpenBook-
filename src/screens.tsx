@@ -1,0 +1,392 @@
+import React, { useEffect, useState } from 'react';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Btn, DemoBanner, Field, Logo, PasswordField, styles } from './components';
+import { colors } from './theme';
+import { TYPE_META, TYPE_ORDER, type VehicleType } from './types';
+import { useStore } from './store';
+
+export type Route = 'landing' | 'login' | 'create' | 'invite' | 'home' | 'gps' | 'profile' | 'chat';
+type Nav = (r: Route) => void;
+
+/** One phone screen, no scroll: small logo/word, all actions inside the box. */
+export function Landing({ nav }: { nav: Nav }) {
+  const { demo } = useStore();
+  return (
+    <View style={[styles.screen, { justifyContent: 'center' }]}>
+      <View style={[styles.card, { alignItems: 'center', gap: 12 }]}>
+        <Logo size={64} />
+        <Text style={{ color: colors.cream, fontSize: 28, fontWeight: '800' }}>OpenBook</Text>
+        <Text style={styles.body}>Same book for owner and driver</Text>
+        <Text style={{ fontSize: 22 }}>🏍️  🚕  🚌  🛺</Text>
+        <View style={{ alignSelf: 'stretch', gap: 10 }}>
+          <Btn label="Log in" onPress={() => nav('login')} />
+          <Btn label="Create account" kind="dark" onPress={() => nav('create')} />
+          <Btn label="I have a driver invite link" kind="ghost" onPress={() => nav('invite')} />
+        </View>
+        {demo && <DemoBanner />}
+      </View>
+    </View>
+  );
+}
+
+const emailOk = (e: string) => /.+@.+\..+/.test(e.trim());
+
+export function Login({ nav }: { nav: Nav }) {
+  const { login, demo } = useStore();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  return (
+    <View style={[styles.screen, { justifyContent: 'center' }]}>
+      <View style={styles.card}>
+        <Text style={styles.title}>Log in</Text>
+        <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
+        <PasswordField value={password} onChangeText={setPassword} />
+        <Btn label="Log in" onPress={() => {
+          if (!emailOk(email) || password.length < 4) return Alert.alert('Check email and password');
+          login(email.trim()); nav('home');
+        }} />
+        <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
+        {demo && <DemoBanner />}
+      </View>
+    </View>
+  );
+}
+
+export function CreateAccount({ nav }: { nav: Nav }) {
+  const { createOwner, demo } = useStore();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  return (
+    <View style={[styles.screen, { justifyContent: 'center' }]}>
+      <View style={styles.card}>
+        <Text style={styles.title}>Create account</Text>
+        <Text style={styles.muted}>Owner account. Drivers join only by boss invite link.</Text>
+        <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
+        <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
+        <PasswordField value={password} onChangeText={setPassword} />
+        <Btn label="Create account" onPress={() => {
+          if (!name.trim() || !emailOk(email) || password.length < 4) return Alert.alert('Fill name, email and password');
+          createOwner(name.trim(), email.trim()); nav('home');
+        }} />
+        <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
+        {demo && <DemoBanner />}
+      </View>
+    </View>
+  );
+}
+
+export function InviteSignup({ nav }: { nav: Nav }) {
+  const { joinAsDriver, demo } = useStore();
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  return (
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={[styles.screen, { justifyContent: 'center' }]}>
+      <View style={styles.card}>
+        <Text style={styles.title}>Driver invite</Text>
+        <Text style={styles.muted}>Paste the link/code your boss sent. You land in your own dashboard.</Text>
+        <Field label="Invite link or code" value={code} onChangeText={setCode} placeholder="openbook://invite/XXXXXX" />
+        <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
+        <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
+        <PasswordField value={password} onChangeText={setPassword} />
+        <Btn label="Join" onPress={() => {
+          const clean = code.trim().split('/').pop() ?? '';
+          if (!name.trim() || !emailOk(email) || password.length < 4) return Alert.alert('Fill every field');
+          if (!joinAsDriver(name.trim(), email.trim(), clean)) return Alert.alert('Invite code missing');
+          nav('home');
+        }} />
+        <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
+        {demo && <DemoBanner />}
+      </View>
+    </ScrollView>
+  );
+}
+
+export function OwnerHome({ nav }: { nav: Nav }) {
+  const { workers, invite, generateInvite, deleteInvite, demo, unreadForType, unreadForWorker } = useStore();
+  const [openType, setOpenType] = useState<VehicleType | null>(null);
+  const [type, setType] = useState<VehicleType>('bike');
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  return (
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.screen}>
+      {demo && <DemoBanner />}
+      <View style={styles.card}>
+        <Text style={styles.h2}>Invite a driver</Text>
+        <Pressable onPress={() => setOpen((o) => !o)} style={[styles.input, styles.row, { justifyContent: 'space-between' }]}>
+          <Text style={{ color: colors.cream, fontSize: 16 }}>{TYPE_META[type].emoji} {TYPE_META[type].label}</Text>
+          <Text style={{ color: colors.muted }}>▾</Text>
+        </Pressable>
+        {open && TYPE_ORDER.map((t) => (
+          <Pressable key={t} onPress={() => { setType(t); setOpen(false); }} style={{ paddingVertical: 10 }}>
+            <Text style={{ color: colors.cream, fontSize: 16 }}>{TYPE_META[t].emoji} {TYPE_META[t].label}</Text>
+          </Pressable>
+        ))}
+        <Btn label="Generate link" onPress={() => { generateInvite(type); setCopied(false); }} />
+        {invite && (
+          <View style={{ gap: 8 }}>
+            <View style={styles.input}><Text style={{ color: colors.cream }} selectable>{invite.link}</Text></View>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Btn small label={copied ? 'Copied ✓' : 'Copy link'} onPress={async () => {
+                  await Clipboard.setStringAsync(invite.link); // ONLY the link
+                  setCopied(true);
+                }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Btn small kind="ghost" label="Delete" onPress={deleteInvite} />
+              </View>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {TYPE_ORDER.map((t) => {
+        const typeWorkers = workers.filter((w) => w.type === t);
+        const unread = unreadForType(t);
+        return (
+          <View key={t} style={{ gap: 8 }}>
+            <Pressable onPress={() => setOpenType(openType === t ? null : t)} style={[styles.card, styles.row, { justifyContent: 'space-between' }]}>
+              <View>
+                <Text style={styles.h2}>{TYPE_META[t].emoji} {TYPE_META[t].people}</Text>
+                <Text style={styles.muted}>{typeWorkers.length} {typeWorkers.length === 1 ? 'person' : 'people'}</Text>
+              </View>
+              <View style={styles.row}>
+                {unread > 0 && <View style={local.dot}><Text style={local.dotText}>{unread}</Text></View>}
+                <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
+              </View>
+            </Pressable>
+            {openType === t && typeWorkers.map((w) => {
+              const wUnread = unreadForWorker(w.id);
+              return (
+                <Pressable key={w.id} onPress={() => nav('chat')} style={[styles.card, styles.row, { justifyContent: 'space-between', marginLeft: 16 }]}>
+                  <Text style={styles.body}>{TYPE_META[w.type].emoji} {w.name} · {w.status}</Text>
+                  {wUnread > 0 && <View style={local.dot}><Text style={local.dotText}>{wUnread}</Text></View>}
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+const QUICK = [
+  { emoji: '🛠️', label: 'Breakdown' },
+  { emoji: '⛽', label: 'Fuel' },
+  { emoji: '🚧', label: 'Traffic' },
+  { emoji: '📵', label: 'No network' },
+];
+
+export function DriverHome({ nav }: { nav: Nav }) {
+  const { user, sendMessage, myJourneys, demo, driverUnread } = useStore();
+  const [sent, setSent] = useState('');
+  const meta = TYPE_META[user?.type ?? 'bike'];
+  return (
+    <View style={styles.screen}>
+      {demo && <DemoBanner />}
+      {/* Talk to boss ON TOP — one tap tells boss everything */}
+      <View style={styles.card}>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}><Text style={styles.h2}>Talk to boss</Text>{driverUnread > 0 && <View style={local.dot}><Text style={local.dotText}>{driverUnread}</Text></View>}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {QUICK.map((q) => (
+            <Pressable key={q.label} onPress={() => { sendMessage(`${q.emoji} ${q.label}`); setSent(q.label); }}
+              style={[styles.btn, styles.btnDark, { flexGrow: 1, flexBasis: '45%' }]}>
+              <Text style={styles.btnText}>{q.emoji} {q.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Btn kind="ghost" label="🎤 Hold to talk" onPress={() => nav('chat')} />
+        {!!sent && <Text style={{ color: colors.green, fontWeight: '700' }}>✓ Sent to boss: {sent}</Text>}
+      </View>
+      <View style={{ flex: 1 }} />
+      {/* Journeys at the BOTTOM, reduced. No money tiles. */}
+      <View style={[styles.card, { alignItems: 'center' }]}>
+        <Text style={{ color: colors.cream, fontSize: 40, fontWeight: '800' }}>{myJourneys}</Text>
+        <Text style={styles.muted}>{meta.journeyWord} today · {meta.gpsReading}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function GpsScreen() {
+  const { user, dutyOn, dutyStatus, startDuty, stopDuty, refreshDuty, workers } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const type = user?.role === 'driver' ? (user.type ?? 'bike') : 'bike';
+  const meta = TYPE_META[type];
+  useEffect(() => { void refreshDuty(); }, [refreshDuty]);
+
+  const toggle = async () => {
+    setBusy(true); setNote('');
+    try {
+      if (dutyOn) { await stopDuty(); setNote('Duty ended. Journeys and gaps are saved on this phone and upload when network returns.'); }
+      else {
+        const perms = await startDuty();
+        setNote(perms.background === 'granted'
+          ? 'ON DUTY. Screen can go off — counting continues. You will see the "OpenBook on duty" notification.'
+          : 'ON DUTY, but background location is not "Allow all the time" yet, so screen-off counting may stop. Settings → Apps → OpenBook → Permissions → Location → Allow all the time, and Precise on.');
+      }
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'Could not start duty. Check location permission and GPS on.');
+    } finally { setBusy(false); }
+  };
+
+  const lastSeen = dutyStatus?.lastPointAt ? new Date(dutyStatus.lastPointAt).toLocaleTimeString() : '—';
+  return (
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.screen}>
+      {/* Start/Stop duty on TOP of GPS screen */}
+      <View style={styles.card}>
+        <Text style={styles.h2}>{dutyOn ? (dutyStatus?.gapNow ? '🔴 ON DUTY · GPS GAP' : '🟢 ON DUTY · GPS ON') : '⚪ GPS off — not on duty'}</Text>
+        <Btn label={busy ? 'Please wait…' : dutyOn ? '■ Stop duty' : '▶ Start duty'} kind={dutyOn ? 'dark' : 'red'} onPress={() => { if (!busy) void toggle(); }} />
+        {!!note && <Text style={styles.body}>{note}</Text>}
+        <Text style={styles.muted}>
+          GPS follows the phone, not the vehicle. Phone left behind/off shows a gap to both sides — never an invented location.
+          Counting works offline and uploads when network returns.
+        </Text>
+        <Text style={styles.muted}>
+          {meta.journeyWord} counted: {dutyStatus?.journeys ?? 0} · points: {dutyStatus?.duty?.pointsRecorded ?? 0} · gaps: {dutyStatus?.duty?.gaps ?? 0} · waiting to upload: {dutyStatus?.queued ?? 0} · last GPS: {lastSeen}
+        </Text>
+        {!!dutyStatus?.duty && (
+          <Text style={styles.muted}>
+            Battery start: {dutyStatus.duty.batteryStartPercent ?? '—'}%{dutyStatus.duty.batteryEndPercent != null ? ` → end ${dutyStatus.duty.batteryEndPercent}%` : ''} · uploaded: {Math.round(dutyStatus.duty.uploadedBytes / 1024)} KB
+          </Text>
+        )}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.h2}>{meta.emoji} {meta.label} GPS</Text>
+        <Text style={styles.body}>{meta.gpsReading}</Text>
+        {meta.gpsSteps.map((step, i) => (
+          <Text key={step} style={styles.body}>{i + 1}. {step}</Text>
+        ))}
+        <View style={[local.map, { alignItems: 'center', justifyContent: 'center' }]}>
+          <Text style={{ fontSize: 34 }}>📍 ┄┄ {meta.emoji} ┄┄ 📍</Text>
+          <Text style={styles.muted}>{dutyOn ? `Phase: ${dutyStatus?.phase ?? 'waiting'} · movement map next` : 'Start duty to count movement'}</Text>
+        </View>
+        <Text style={styles.muted}>Phone setup for screen-off counting: Location = Allow all the time + Precise, Battery = Unrestricted, Autostart on (Tecno/Infinix/itel Phone Master), notifications allowed.</Text>
+      </View>
+      {user?.role === 'owner' && (
+        <View style={styles.card}>
+          <Text style={styles.h2}>Workers</Text>
+          {workers.length === 0
+            ? <Text style={styles.muted}>No worker has joined yet. Empty invite slots count as nothing.</Text>
+            : workers.map((w) => (
+              <Text key={w.id} style={styles.body}>{TYPE_META[w.type].emoji} {w.name} · {w.status} · last seen {w.lastSeen}</Text>
+            ))}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+export function Profile({ nav }: { nav: Nav }) {
+  const { user, workers, logout, switchProfile } = useStore();
+  const [menu, setMenu] = useState(false);
+  if (!user) return null;
+  const initials = user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+  return (
+    <View style={styles.screen}>
+      <View style={styles.card}>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <View style={styles.row}>
+            <Logo size={36} />
+            <Text style={styles.h2}>OpenBook</Text>
+          </View>
+          <Pressable onPress={() => setMenu((m) => !m)} hitSlop={12}><Text style={{ color: colors.cream, fontSize: 22 }}>•••</Text></Pressable>
+        </View>
+        {menu && (
+          <View style={{ gap: 8 }}>
+            <Btn small kind="dark" label="Switch profile" onPress={() => { switchProfile(); setMenu(false); nav('home'); }} />
+            <Btn small kind="ghost" label="Log out" onPress={() => { logout(); nav('landing'); }} />
+          </View>
+        )}
+        <View style={styles.row}>
+          <View style={local.avatar}><Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>{initials}</Text></View>
+          <View style={{ gap: 4 }}>
+            <Text style={styles.title}>{user.name}</Text>
+            <Text style={styles.body}>{user.role === 'owner' ? 'Owner' : 'Driver'}</Text>
+            <Text style={styles.muted}>✉️ {user.email}</Text>
+            {user.role === 'driver' && (
+              <>
+                <Text style={styles.body}>{TYPE_META[user.type ?? 'bike'].emoji} {TYPE_META[user.type ?? 'bike'].label} rider</Text>
+                {!!user.bossName && <Text style={styles.muted}>👑 Boss: {user.bossName}</Text>}
+              </>
+            )}
+          </View>
+        </View>
+        {user.role === 'owner' && (
+          <View style={[styles.row, { justifyContent: 'space-between' }]}>
+            {[
+              [workers.length, 'Workers'],
+              [workers.length, 'Vehicles'],
+              [new Set(workers.map((w) => w.type)).size, 'Types'],
+            ].map(([n, label]) => (
+              <View key={String(label)} style={[local.stat]}>
+                <Text style={{ color: colors.cream, fontSize: 24, fontWeight: '800' }}>{n}</Text>
+                <Text style={styles.muted}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export function Chat({ nav }: { nav: Nav }) {
+  const { user, messages, sendMessage, deleteMessage, markChatRead } = useStore();
+  useEffect(() => { markChatRead('bike-man'); }, []); // opening chat clears red dots both sides
+  const [text, setText] = useState('');
+  const [revealed, setRevealed] = useState<string | null>(null);
+  return (
+    <View style={styles.screen}>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <Text style={styles.h2}>{user?.role === 'driver' ? 'Chat with owner' : 'Chat with driver'}</Text>
+        <Btn small kind="ghost" label="Back" onPress={() => nav('home')} />
+      </View>
+      <Text style={styles.muted}>Press and hold a message to delete it for both sides.</Text>
+      <FlatList
+        data={messages}
+        keyExtractor={(m) => m.id}
+        ListEmptyComponent={<Text style={styles.muted}>No messages yet.</Text>}
+        renderItem={({ item }) => {
+          const mine = item.from === user?.role;
+          return (
+            <Pressable
+              onLongPress={() => setRevealed(revealed === item.id ? null : item.id)}
+              style={[local.bubble, mine ? local.mine : local.theirs]}>
+              <Text style={{ color: colors.cream, fontSize: 16 }}>{item.text}</Text>
+              <Text style={styles.muted}>{item.at}</Text>
+              {revealed === item.id && (
+                <Pressable onPress={() => { deleteMessage(item.id); setRevealed(null); }}
+                  style={[styles.btn, { backgroundColor: '#B3261E', paddingVertical: 8, marginTop: 8 }]}>
+                  <Text style={styles.btnText}>Delete for both sides</Text>
+                </Pressable>
+              )}
+            </Pressable>
+          );
+        }}
+      />
+      <View style={styles.row}>
+        <TextInput value={text} onChangeText={setText} placeholder="Message" placeholderTextColor={colors.muted}
+          style={[styles.input, { flex: 1 }]} />
+        <Btn small label="Send" onPress={() => { sendMessage(text); setText(''); }} />
+      </View>
+    </View>
+  );
+}
+
+const local = StyleSheet.create({
+  dot: { backgroundColor: '#E03131', borderRadius: 11, minWidth: 22, height: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  dotText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  map: { backgroundColor: colors.charcoal, borderColor: colors.line, borderWidth: 1, borderRadius: 16, minHeight: 160, gap: 8, padding: 16 },
+  avatar: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' },
+  stat: { backgroundColor: colors.charcoal, borderRadius: 14, padding: 14, alignItems: 'center', flex: 1 },
+  bubble: { borderRadius: 16, padding: 12, marginVertical: 5, maxWidth: '85%', gap: 4 },
+  mine: { backgroundColor: colors.redDark, alignSelf: 'flex-end' },
+  theirs: { backgroundColor: colors.charcoalSoft, alignSelf: 'flex-start' },
+});

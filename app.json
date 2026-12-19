@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "OpenBook",
+    "slug": "openbook",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "openbook",
+    "icon": "./assets/openbook-logo.webp",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/openbook-logo.webp",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFF6E9"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.osas.openbook"
+    },
+    "android": {
+      "package": "com.osas.openbook",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFF6E9",
+        "foregroundImage": "./assets/openbook-logo.webp"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "ACCESS_NETWORK_STATE"
+      ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+      }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow OpenBook to use your location on duty so journeys count screen-off. Owner and driver see the same book.",
+          "locationWhenInUsePermission": "Allow OpenBook to use your precise location on duty so journeys count.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#E4572E",
+          "defaultChannel": "openbook-duty"
+        }
+      ]
+    ]
+  }
+}
