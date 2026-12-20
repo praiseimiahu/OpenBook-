@@ -5,13 +5,8 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "openbook",
-    "icon": "./assets/openbook-logo.webp",
+    "icon": "./assets/openbook-logo.png",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/openbook-logo.webp",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFF6E9"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.osas.openbook"
@@ -20,7 +15,7 @@
       "package": "com.osas.openbook",
       "adaptiveIcon": {
         "backgroundColor": "#FFF6E9",
-        "foregroundImage": "./assets/openbook-logo.webp"
+        "foregroundImage": "./assets/openbook-logo.png"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -61,6 +56,15 @@
         {
           "color": "#E4572E",
           "defaultChannel": "openbook-duty"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/openbook-logo.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFF6E9"
         }
       ]
     ],
