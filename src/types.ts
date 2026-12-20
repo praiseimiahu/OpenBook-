@@ -10,6 +10,7 @@ export interface User {
   role: Role;
   type?: VehicleType; // driver only
   bossName?: string; // driver only
+  photoUri?: string;
 }
 
 export interface Worker {

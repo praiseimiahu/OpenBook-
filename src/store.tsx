@@ -10,7 +10,7 @@ import {
 import { getDutyStatus, startDuty as startDutyEngine, stopDuty as stopDutyEngine, type DutyStatus, type PermissionState } from './gps/duty';
 import type { ChatMessage, User, VehicleType, Worker } from './types';
 import { auth, db, isFirebaseConfigured } from './firebase';
-import { registerPushToken } from './push';
+import { notifyIncoming, registerPushToken } from './push';
 
 /**
  * Real backend: Firebase Auth (email) + Firestore. Collections:
@@ -33,6 +33,9 @@ interface Store {
   messages: ChatMessage[];
   selectedWorker: Worker | null;
   selectWorker: (w: Worker | null) => void;
+  selectedType: VehicleType | null;
+  selectType: (t: VehicleType | null) => void;
+  setPhoto: (uri: string) => Promise<void>;
   dutyOn: boolean;
   myJourneys: number;
   login: (email: string, password: string) => Promise<void>;
@@ -77,8 +80,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedWorker, setSelectedWorker] = useState<Worker | null>(null);
+  const [selectedType, setSelectedType] = useState<VehicleType | null>(null);
   const [dutyStatus, setDutyStatus] = useState<DutyStatus | null>(null);
   const userRef = useRef<User | null>(null);
+  const seenMsgRef = useRef<Set<string> | null>(null);
   useEffect(() => { userRef.current = user; }, [user]);
   const dutyOn = dutyStatus?.onDuty ?? false;
   const myJourneys = dutyStatus?.journeys ?? 0;
@@ -94,7 +99,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const snap = await getDoc(doc(db!, 'users', fbUser.uid));
         if (snap.exists()) {
           const d = snap.data();
-          setUser({ uid: fbUser.uid, name: d.name, email: d.email, role: d.role, type: d.type, bossName: d.bossName, vehicleId: d.vehicleId, ownerId: d.ownerId });
+          setUser({ uid: fbUser.uid, name: d.name, email: d.email, role: d.role, type: d.type, bossName: d.bossName, vehicleId: d.vehicleId, ownerId: d.ownerId, photoUri: d.photoUri });
           void registerPushToken(fbUser.uid);
         }
       } catch { /* rules/console not ready yet; stay signed out in UI */ }
@@ -108,10 +113,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const firestore = db;
     const unsubs: (() => void)[] = [];
     const msgQuery = user.role === 'owner'
-      ? query(collection(firestore, 'messages'), where('ownerId', '==', user.uid), orderBy('createdAt', 'asc'))
-      : query(collection(firestore, 'messages'), where('driverId', '==', user.uid), orderBy('createdAt', 'asc'));
+      ? query(collection(firestore, 'messages'), where('ownerId', '==', user.uid))
+      : query(collection(firestore, 'messages'), where('driverId', '==', user.uid));
     unsubs.push(onSnapshot(msgQuery, (snap) => {
-      setMessages(snap.docs.map((d) => {
+      const incoming = snap.docs.filter((d) => seenMsgRef.current && !seenMsgRef.current.has(d.id) && d.data().fromRole !== user.role);
+      incoming.forEach((d) => { void notifyIncoming(user.role === 'owner' ? '💬 Talk to boss' : '💬 Message from boss', String(d.data().text ?? '')); });
+      seenMsgRef.current = new Set(snap.docs.map((d) => d.id));
+      setMessages(snap.docs.slice().sort((a, b) => (a.data().createdAt?.toMillis?.() ?? Date.now()) - (b.data().createdAt?.toMillis?.() ?? Date.now())).map((d) => {
         const m = d.data();
         return {
           id: d.id, from: m.fromRole, text: m.text, workerId: m.vehicleId,
@@ -133,8 +141,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           } as Worker;
         }));
       }, () => undefined));
-      unsubs.push(onSnapshot(query(collection(firestore, 'invites'), where('ownerId', '==', user.uid), where('status', '==', 'pending')), (snap) => {
-        const d = snap.docs[0];
+      unsubs.push(onSnapshot(query(collection(firestore, 'invites'), where('ownerId', '==', user.uid)), (snap) => {
+        const d = snap.docs.find((x) => x.data().status === 'pending');
         setInvite(d ? { type: d.data().type, code: d.id, link: `openbook://invite/${d.id}`, vehicleId: d.data().vehicleId } : null);
       }, () => undefined));
     }
@@ -144,6 +152,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(() => ({
     demo, authReady, user, workers, invite, messages, selectedWorker,
     selectWorker: setSelectedWorker,
+    selectedType,
+    selectType: setSelectedType,
+    setPhoto: async (uri) => {
+      setUser((u) => (u ? { ...u, photoUri: uri } : u));
+      if (!demo && db && user?.uid) await updateDoc(doc(db, 'users', user.uid), { photoUri: uri }).catch(() => undefined);
+    },
     dutyOn, myJourneys,
     login: async (email, password) => {
       if (demo) { setUser({ name: email.split('@')[0] || 'Owner', email, role: 'owner' }); return; }
@@ -233,11 +247,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const driverId = user.role === 'owner' ? selectedWorker?.driverId : user.uid;
       const ownerId = user.role === 'owner' ? user.uid : user.ownerId;
       if (!vehicleId || !driverId || !ownerId) throw new Error('Open a worker first, then message.');
-      await addDoc(collection(db!, 'messages'), {
+      const tempId = `temp-${Date.now()}`;
+      setMessages((m) => [...m, { id: tempId, from: user.role, text: text.trim(), at: now(), workerId: vehicleId, read: true, readByOwner: user.role === 'owner', readByDriver: user.role === 'driver' }]);
+      try {
+        await addDoc(collection(db!, 'messages'), {
         vehicleId, ownerId, driverId, fromRole: user.role, fromUid: user.uid,
         text: text.trim(), createdAt: serverTimestamp(),
-        readByOwner: user.role === 'owner', readByDriver: user.role === 'driver',
-      });
+          readByOwner: user.role === 'owner', readByDriver: user.role === 'driver',
+        });
+      } catch (e) {
+        setMessages((m) => m.filter((x) => x.id !== tempId));
+        throw friendly(e);
+      }
     },
     deleteMessage: async (id) => {
       if (demo) { setMessages((m) => m.filter((x) => x.id !== id)); return; }
@@ -281,7 +302,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return permissions;
     },
     stopDuty: async () => { await stopDutyEngine(); await refreshDuty(); },
-  }), [demo, authReady, user, workers, invite, messages, selectedWorker, dutyOn, myJourneys, dutyStatus, refreshDuty]);
+  }), [demo, authReady, user, workers, invite, messages, selectedWorker, selectedType, dutyOn, myJourneys, dutyStatus, refreshDuty]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

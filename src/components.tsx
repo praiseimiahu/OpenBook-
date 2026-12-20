@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from './theme';
 
-export function Logo({ size = 72 }: { size?: number }) {
+export function Logo({ size = 52 }: { size?: number }) {
   return (
     <Image
-      source={require('../assets/openbook-logo.webp')}
-      style={{ width: size, height: size, borderRadius: 16 }}
+      source={require('../assets/openbook-logo.png')}
+      style={{ width: size, height: size, borderRadius: 12 }}
       resizeMode="cover"
       accessibilityLabel="OpenBook logo"
     />
@@ -49,14 +49,14 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, a
 }
 
 /** Password field with eye show/hide — everywhere a password appears. */
-export function PasswordField({ value, onChangeText }: { value: string; onChangeText: (t: string) => void }) {
+export function PasswordField({ value, onChangeText, label = 'Password' }: { value: string; onChangeText: (t: string) => void; label?: string }) {
   const [show, setShow] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text style={styles.label}>Password</Text>
+      <Text style={styles.label}>{label}</Text>
       <View style={styles.passwordRow}>
         <TextInput
-          value={value} onChangeText={onChangeText} placeholder="Password"
+          value={value} onChangeText={onChangeText} placeholder={label}
           placeholderTextColor={colors.muted} secureTextEntry={!show}
           autoCapitalize="none" style={[styles.input, { flex: 1, borderWidth: 0 }]}
         />
@@ -78,6 +78,7 @@ export function DemoBanner() {
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.charcoal, padding: 20, gap: 16 },
+  scrollContent: { backgroundColor: colors.charcoal, padding: 20, paddingBottom: 48, gap: 16 },
   card: { backgroundColor: colors.charcoalSoft, borderColor: colors.line, borderWidth: 1, borderRadius: 20, padding: 18, gap: 14 },
   title: { color: colors.cream, fontSize: 26, fontWeight: '800' },
   h2: { color: colors.cream, fontSize: 19, fontWeight: '700' },

@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, FlatList, KeyboardAvoidingView, Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'react-native';
 import { Btn, DemoBanner, Field, Logo, PasswordField, styles } from './components';
 import { colors } from './theme';
 import { TYPE_META, TYPE_ORDER, type VehicleType } from './types';
 import { useStore } from './store';
 
-export type Route = 'landing' | 'login' | 'create' | 'invite' | 'home' | 'gps' | 'profile' | 'chat' | 'worker';
+export type Route = 'landing' | 'login' | 'create' | 'invite' | 'home' | 'gps' | 'profile' | 'chat' | 'worker' | 'structure';
 type Nav = (r: Route) => void;
 
 /** One phone screen, no scroll: small logo/word, all actions inside the box. */
@@ -32,12 +34,23 @@ export function Landing({ nav }: { nav: Nav }) {
 
 const emailOk = (e: string) => /.+@.+\..+/.test(e.trim());
 
+/** Keyboard never covers fields: form scrolls up above keyboard. */
+function AuthWrap({ children }: { children: React.ReactNode }) {
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.charcoal }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.screen, { flexGrow: 1, justifyContent: 'center' }]}>
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
 export function Login({ nav }: { nav: Nav }) {
   const { login, demo } = useStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   return (
-    <View style={[styles.screen, { justifyContent: 'center' }]}>
+    <AuthWrap>
       <View style={styles.card}>
         <Text style={styles.title}>Log in</Text>
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
@@ -50,7 +63,7 @@ export function Login({ nav }: { nav: Nav }) {
         <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
         {demo && <DemoBanner />}
       </View>
-    </View>
+    </AuthWrap>
   );
 }
 
@@ -59,23 +72,26 @@ export function CreateAccount({ nav }: { nav: Nav }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   return (
-    <View style={[styles.screen, { justifyContent: 'center' }]}>
+    <AuthWrap>
       <View style={styles.card}>
         <Text style={styles.title}>Create account</Text>
         <Text style={styles.muted}>Owner account. Drivers join only by boss invite link.</Text>
         <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
         <PasswordField value={password} onChangeText={setPassword} />
+        <PasswordField label="Confirm password" value={confirm} onChangeText={setConfirm} />
         <Btn label="Create account" onPress={async () => {
           if (!name.trim() || !emailOk(email) || password.length < 6) return Alert.alert('Fill name, email and password (6+ characters)');
+          if (password !== confirm) return Alert.alert('Passwords do not match');
           try { await createOwner(name.trim(), email.trim(), password); nav('home'); }
           catch (e) { Alert.alert('Create account failed', e instanceof Error ? e.message : 'Try again'); }
         }} />
         <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
         {demo && <DemoBanner />}
       </View>
-    </View>
+    </AuthWrap>
   );
 }
 
@@ -85,8 +101,9 @@ export function InviteSignup({ nav }: { nav: Nav }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   return (
-    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={[styles.screen, { justifyContent: 'center' }]}>
+    <AuthWrap>
       <View style={styles.card}>
         <Text style={styles.title}>Driver invite</Text>
         <Text style={styles.muted}>Paste the link/code your boss sent. You land in your own dashboard.</Text>
@@ -94,26 +111,27 @@ export function InviteSignup({ nav }: { nav: Nav }) {
         <Field label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" />
         <PasswordField value={password} onChangeText={setPassword} />
+        <PasswordField label="Confirm password" value={confirm} onChangeText={setConfirm} />
         <Btn label="Join" onPress={async () => {
           if (!name.trim() || !emailOk(email) || password.length < 6) return Alert.alert('Fill every field (password 6+ characters)');
+          if (password !== confirm) return Alert.alert('Passwords do not match');
           try { await joinAsDriver(name.trim(), email.trim(), password, code); nav('home'); }
           catch (e) { Alert.alert('Join failed', e instanceof Error ? e.message : 'Try again'); }
         }} />
         <Btn label="Back" kind="ghost" onPress={() => nav('landing')} />
         {demo && <DemoBanner />}
       </View>
-    </ScrollView>
+    </AuthWrap>
   );
 }
 
 export function OwnerHome({ nav }: { nav: Nav }) {
-  const { workers, invite, generateInvite, deleteInvite, demo, unreadForType, unreadForWorker, selectWorker } = useStore();
-  const [openType, setOpenType] = useState<VehicleType | null>(null);
+  const { workers, invite, generateInvite, deleteInvite, demo, unreadForType, selectType } = useStore();
   const [type, setType] = useState<VehicleType>('bike');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   return (
-    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.screen}>
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
       {demo && <DemoBanner />}
       <View style={styles.card}>
         <Text style={styles.h2}>Invite a driver</Text>
@@ -153,26 +171,49 @@ export function OwnerHome({ nav }: { nav: Nav }) {
         const unread = unreadForType(t);
         return (
           <View key={t} style={{ gap: 8 }}>
-            <Pressable onPress={() => setOpenType(openType === t ? null : t)} style={[styles.card, styles.row, { justifyContent: 'space-between' }]}>
+            <Pressable onPress={() => { selectType(t); nav('structure'); }} style={[styles.card, styles.row, { justifyContent: 'space-between' }]}>
               <View>
                 <Text style={styles.h2}>{TYPE_META[t].emoji} {TYPE_META[t].people}</Text>
                 <Text style={styles.muted}>{typeWorkers.length} {typeWorkers.length === 1 ? 'person' : 'people'}</Text>
               </View>
               <View style={styles.row}>
-                {unread > 0 && <View style={local.dot}><Text style={local.dotText}>{unread}</Text></View>}
+                {unread > 0 && <><Text style={{ fontSize: 18 }}>💬</Text><View style={local.dot}><Text style={local.dotText}>{unread}</Text></View></>}
                 <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
               </View>
             </Pressable>
-            {openType === t && typeWorkers.map((w) => {
-              const wUnread = unreadForWorker(w.id);
-              return (
-                <Pressable key={w.id} onPress={() => { selectWorker(w); nav('worker'); }} style={[styles.card, styles.row, { justifyContent: 'space-between', marginLeft: 16 }]}>
-                  <Text style={styles.body}>{TYPE_META[w.type].emoji} {w.name} · {w.status}</Text>
-                  {wUnread > 0 && <View style={local.dot}><Text style={local.dotText}>{wUnread}</Text></View>}
-                </Pressable>
-              );
-            })}
           </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** Separate page: only this type's workers. Tap worker -> his own page. */
+export function StructurePage({ nav }: { nav: Nav }) {
+  const { workers, selectedType, unreadForWorker, selectWorker } = useStore();
+  const t = selectedType ?? 'bike';
+  const typeWorkers = workers.filter((w) => w.type === t);
+  return (
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <Text style={styles.title}>{TYPE_META[t].emoji} {TYPE_META[t].people}</Text>
+        <Btn small kind="ghost" label="Back" onPress={() => nav('home')} />
+      </View>
+      <Text style={styles.muted}>{typeWorkers.length} {typeWorkers.length === 1 ? 'person' : 'people'}</Text>
+      {typeWorkers.length === 0 && <Text style={styles.body}>No worker has joined yet. Generate an invite link on Home.</Text>}
+      {typeWorkers.map((w) => {
+        const wUnread = unreadForWorker(w.id);
+        return (
+          <Pressable key={w.id} onPress={() => { selectWorker(w); nav('worker'); }} style={[styles.card, styles.row, { justifyContent: 'space-between' }]}>
+            <View>
+              <Text style={styles.h2}>{TYPE_META[w.type].emoji} {w.name}</Text>
+              <Text style={styles.muted}>{w.status} · last seen {w.lastSeen}</Text>
+            </View>
+            <View style={styles.row}>
+              {wUnread > 0 && <><Text style={{ fontSize: 18 }}>💬</Text><View style={local.dot}><Text style={local.dotText}>{wUnread}</Text></View></>}
+              <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
+            </View>
+          </Pressable>
         );
       })}
     </ScrollView>
@@ -191,7 +232,7 @@ export function DriverHome({ nav }: { nav: Nav }) {
   const [sent, setSent] = useState('');
   const meta = TYPE_META[user?.type ?? 'bike'];
   return (
-    <View style={styles.screen}>
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={[styles.scrollContent, { flexGrow: 1 }]}>
       {demo && <DemoBanner />}
       {/* Talk to boss ON TOP — one tap tells boss everything */}
       <View style={styles.card}>
@@ -207,13 +248,13 @@ export function DriverHome({ nav }: { nav: Nav }) {
         <Btn kind="ghost" label="🎤 Hold to talk" onPress={() => nav('chat')} />
         {!!sent && <Text style={{ color: colors.green, fontWeight: '700' }}>✓ Sent to boss: {sent}</Text>}
       </View>
-      <View style={{ flex: 1 }} />
+      <View style={{ minHeight: 24, flexGrow: 1 }} />
       {/* Journeys at the BOTTOM, reduced. No money tiles. */}
       <View style={[styles.card, { alignItems: 'center' }]}>
         <Text style={{ color: colors.cream, fontSize: 40, fontWeight: '800' }}>{myJourneys}</Text>
         <Text style={styles.muted}>{meta.journeyWord} today · {meta.gpsReading}</Text>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -241,8 +282,66 @@ export function GpsScreen() {
   };
 
   const lastSeen = dutyStatus?.lastPointAt ? new Date(dutyStatus.lastPointAt).toLocaleTimeString() : '—';
+  const [gpsType, setGpsType] = useState<VehicleType | null>(null);
+  const [gpsWorker, setGpsWorker] = useState<string | null>(null);
+  if (user?.role === 'owner') {
+    // Three-step drill-down: categories -> that type's workers -> worker GPS.
+    // Tapping GPS Map remounts this screen, resetting to categories.
+    if (!gpsType) return (
+      <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
+        <Text style={styles.title}>📖 GPS Map</Text>
+        {TYPE_ORDER.map((t) => {
+          const n = workers.filter((w) => w.type === t).length;
+          return (
+            <Pressable key={t} onPress={() => setGpsType(t)} style={[styles.card, styles.row, { justifyContent: 'space-between' }]}>
+              <View><Text style={styles.h2}>{TYPE_META[t].emoji} {TYPE_META[t].people}</Text>
+              <Text style={styles.muted}>{n} {n === 1 ? 'person' : 'people'} · {TYPE_META[t].gpsReading}</Text></View>
+              <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    );
+    const typeWorkers = workers.filter((w) => w.type === gpsType);
+    const worker = typeWorkers.find((w) => w.id === gpsWorker);
+    if (!worker) return (
+      <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <Text style={styles.title}>{TYPE_META[gpsType].emoji} {TYPE_META[gpsType].people}</Text>
+          <Btn small kind="ghost" label="Back" onPress={() => setGpsType(null)} />
+        </View>
+        {typeWorkers.length === 0 && <Text style={styles.body}>No worker has joined yet.</Text>}
+        {typeWorkers.map((w) => (
+          <Pressable key={w.id} onPress={() => setGpsWorker(w.id)} style={[styles.card, styles.row, { justifyContent: 'space-between' }]}>
+            <View><Text style={styles.h2}>{TYPE_META[w.type].emoji} {w.name}</Text>
+            <Text style={styles.muted}>{w.status === 'moving' ? '🟢 Moving' : w.status === 'stopped' ? '🟡 Stopped' : w.status === 'gap' ? '🔴 GPS gap' : '⚪ Off duty'} · last seen {w.lastSeen}</Text></View>
+            <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    );
+    const wm = TYPE_META[worker.type];
+    return (
+      <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <Text style={styles.title}>{wm.emoji} {worker.name}</Text>
+          <Btn small kind="ghost" label="Back" onPress={() => setGpsWorker(null)} />
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.h2}>{worker.status === 'moving' ? '🟢 Moving' : worker.status === 'stopped' ? '🟡 Stopped' : worker.status === 'gap' ? '🔴 GPS gap' : '⚪ Off duty'} · last seen {worker.lastSeen}</Text>
+          <Text style={styles.body}>{wm.gpsReading}</Text>
+          {wm.gpsSteps.map((step, i) => <Text key={step} style={styles.body}>{i + 1}. {step}</Text>)}
+          <View style={[local.map, { alignItems: 'center', justifyContent: 'center' }]}>
+            <Text style={{ fontSize: 34 }}>📍 ┄┄ {wm.emoji} ┄┄ 📍</Text>
+            <Text style={styles.muted}>Movement map · {worker.journeysToday} {wm.journeyWord} today</Text>
+          </View>
+          <Text style={styles.muted}>GPS follows his phone. Phone off/left behind shows a gap — never an invented location.</Text>
+        </View>
+      </ScrollView>
+    );
+  }
   return (
-    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.screen}>
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
       {/* Start/Stop duty on TOP of GPS screen */}
       <View style={styles.card}>
         <Text style={styles.h2}>{dutyOn ? (dutyStatus?.gapNow ? '🔴 ON DUTY · GPS GAP' : '🟢 ON DUTY · GPS ON') : '⚪ GPS off — not on duty'}</Text>
@@ -273,27 +372,17 @@ export function GpsScreen() {
         </View>
         <Text style={styles.muted}>Phone setup for screen-off counting: Location = Allow all the time + Precise, Battery = Unrestricted, Autostart on (Tecno/Infinix/itel Phone Master), notifications allowed.</Text>
       </View>
-      {user?.role === 'owner' && (
-        <View style={styles.card}>
-          <Text style={styles.h2}>Workers</Text>
-          {workers.length === 0
-            ? <Text style={styles.muted}>No worker has joined yet. Empty invite slots count as nothing.</Text>
-            : workers.map((w) => (
-              <Text key={w.id} style={styles.body}>{TYPE_META[w.type].emoji} {w.name} · {w.status} · last seen {w.lastSeen}</Text>
-            ))}
-        </View>
-      )}
     </ScrollView>
   );
 }
 
 export function Profile({ nav }: { nav: Nav }) {
-  const { user, workers, logout, switchProfile, demo } = useStore();
+  const { user, workers, logout, switchProfile, demo, setPhoto } = useStore();
   const [menu, setMenu] = useState(false);
   if (!user) return null;
   const initials = user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   return (
-    <View style={styles.screen}>
+    <ScrollView style={{ backgroundColor: colors.charcoal }} contentContainerStyle={styles.scrollContent}>
       <View style={styles.card}>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
           <View style={styles.row}>
@@ -309,7 +398,17 @@ export function Profile({ nav }: { nav: Nav }) {
           </View>
         )}
         <View style={styles.row}>
-          <View style={local.avatar}><Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>{initials}</Text></View>
+          <Pressable onPress={async () => {
+            const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (!perm.granted) return Alert.alert('Allow photo access to add your photo');
+            const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+            if (!res.canceled && res.assets[0]) await setPhoto(res.assets[0].uri);
+          }}>
+            {user.photoUri
+              ? <Image source={{ uri: user.photoUri }} style={{ width: 72, height: 72, borderRadius: 36 }} />
+              : <View style={local.avatar}><Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>{initials}</Text></View>}
+            <Text style={[styles.muted, { textAlign: 'center', marginTop: 4 }]}>Add photo</Text>
+          </Pressable>
           <View style={{ gap: 4 }}>
             <Text style={styles.title}>{user.name}</Text>
             <Text style={styles.body}>{user.role === 'owner' ? 'Owner' : 'Driver'}</Text>
@@ -337,45 +436,80 @@ export function Profile({ nav }: { nav: Nav }) {
           </View>
         )}
       </View>
+    </ScrollView>
+  );
+}
+
+/** Swipe left reveals Delete (both sides); long-press also reveals. */
+function SwipeBubble({ mine, text, at, revealed, onReveal, onDelete }: {
+  mine: boolean; text: string; at: string; revealed: boolean; onReveal: () => void; onDelete: () => void;
+}) {
+  const tx = useRef(new Animated.Value(0)).current;
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderMove: (_e, g) => { if (g.dx < 0) tx.setValue(Math.max(g.dx, -96)); },
+    onPanResponderRelease: (_e, g) => {
+      const open = g.dx < -48;
+      Animated.spring(tx, { toValue: open ? -88 : 0, useNativeDriver: true }).start();
+      if (open) onReveal();
+    },
+  })).current;
+  useEffect(() => { if (!revealed) Animated.spring(tx, { toValue: 0, useNativeDriver: true }).start(); }, [revealed, tx]);
+  return (
+    <View style={{ marginVertical: 5 }}>
+      {revealed && (
+        <Pressable onPress={onDelete} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 84, backgroundColor: '#B3261E', borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '800' }}>Delete</Text>
+        </Pressable>
+      )}
+      <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: tx }] }}>
+        <Pressable onLongPress={onReveal} style={[local.bubble, mine ? local.mine : local.theirs, { marginVertical: 0 }]}>
+          <Text style={{ color: colors.cream, fontSize: 16 }}>{text}</Text>
+          <Text style={styles.muted}>{at}</Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
 
 export function Chat({ nav }: { nav: Nav }) {
-  const { user, messages, sendMessage, deleteMessage, markChatRead, selectedWorker } = useStore();
+  const { user, messages, sendMessage, deleteMessage, markChatRead, selectedWorker, selectedType } = useStore();
   const threadId = user?.role === 'owner' ? (selectedWorker?.id ?? 'bike-man') : (user?.vehicleId ?? 'bike-man');
   const thread = messages.filter((m) => m.workerId === threadId);
   useEffect(() => { markChatRead(threadId); }, [threadId, messages.length]); // opening chat clears red dots
   const [text, setText] = useState('');
   const [revealed, setRevealed] = useState<string | null>(null);
+  const listRef = useRef<FlatList>(null);
+  useEffect(() => { // newest message drops in below, thread scrolls to it
+    const t = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+    return () => clearTimeout(t);
+  }, [thread.length]);
   return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.charcoal }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <View style={styles.screen}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <Text style={styles.h2}>{user?.role === 'driver' ? '💬 Talk to boss' : `💬 Talk to boss · ${selectedWorker?.name ?? 'driver'}`}</Text>
-        <Btn small kind="ghost" label="Back" onPress={() => nav('home')} />
+        <Btn small kind="ghost" label="Back" onPress={() => nav(user?.role === 'owner' && selectedType ? 'structure' : 'home')} />
       </View>
-      <Text style={styles.muted}>Press and hold a message to delete it for both sides.</Text>
+      <Text style={styles.muted}>Swipe a message left to delete it for both sides.</Text>
       <FlatList
+        ref={listRef}
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
         data={thread}
         keyExtractor={(m) => m.id}
         ListEmptyComponent={<Text style={styles.muted}>No messages yet.</Text>}
-        renderItem={({ item }) => {
-          const mine = item.from === user?.role;
-          return (
-            <Pressable
-              onLongPress={() => setRevealed(revealed === item.id ? null : item.id)}
-              style={[local.bubble, mine ? local.mine : local.theirs]}>
-              <Text style={{ color: colors.cream, fontSize: 16 }}>{item.text}</Text>
-              <Text style={styles.muted}>{item.at}</Text>
-              {revealed === item.id && (
-                <Pressable onPress={() => { void deleteMessage(item.id).catch(() => undefined); setRevealed(null); }}
-                  style={[styles.btn, { backgroundColor: '#B3261E', paddingVertical: 8, marginTop: 8 }]}>
-                  <Text style={styles.btnText}>Delete for both sides</Text>
-                </Pressable>
-              )}
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <SwipeBubble
+            mine={item.from === user?.role}
+            text={item.text}
+            at={item.at}
+            revealed={revealed === item.id}
+            onReveal={() => setRevealed(item.id)}
+            onDelete={() => { void deleteMessage(item.id).catch(() => undefined); setRevealed(null); }}
+          />
+        )}
       />
       <View style={styles.row}>
         <TextInput value={text} onChangeText={setText} placeholder="Message" placeholderTextColor={colors.muted}
@@ -383,6 +517,7 @@ export function Chat({ nav }: { nav: Nav }) {
         <Btn small label="Send" onPress={() => { void sendMessage(text).then(() => setText('')).catch((e) => Alert.alert('Not sent', e instanceof Error ? e.message : 'Try again')); }} />
       </View>
     </View>
+    </KeyboardAvoidingView>
   );
 }
 

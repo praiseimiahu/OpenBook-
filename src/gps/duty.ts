@@ -197,9 +197,14 @@ export async function startDuty(opts: StartDutyOptions): Promise<{ duty: DutyLog
   const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
   if (!already) {
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-      accuracy: Location.Accuracy.High,
-      timeInterval: 5000,
-      distanceInterval: 10,
+      // Battery-smart: balanced accuracy, point every ~20s or 50m,
+      // deferred batching; still periods naturally produce few points.
+      // Counting thresholds unchanged (accuracy filter 60m).
+      accuracy: Location.Accuracy.Balanced,
+      timeInterval: 20000,
+      distanceInterval: 50,
+      deferredUpdatesInterval: 60000,
+      deferredUpdatesDistance: 100,
       showsBackgroundLocationIndicator: true,
       foregroundService: {
         notificationTitle: 'OpenBook on duty',

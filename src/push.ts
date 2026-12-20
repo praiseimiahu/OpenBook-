@@ -12,6 +12,18 @@ import { db } from './firebase';
  * for it; the app itself never holds a server key. No-op in Expo Go /
  * without permission; never blocks login.
  */
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }),
+});
+
+/** Local notification for incoming Talk to boss (app running/background).
+ * Killed-app delivery needs server FCM sender using stored pushTokens. */
+export async function notifyIncoming(title: string, body: string): Promise<void> {
+  try {
+    await Notifications.scheduleNotificationAsync({ content: { title, body, sound: true }, trigger: null });
+  } catch { /* best effort */ }
+}
+
 export async function registerPushToken(uid: string): Promise<void> {
   if (!db) return;
   try {
