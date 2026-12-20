@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "OpenBook",
-    "slug": "openbook",
+    "slug": "openbook1",
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "openbook",
@@ -35,7 +35,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+        "projectId": "da6c3696-87b8-4b31-9686-3a87127aa839"
       },
       "firebase": {
         "apiKey": "AIzaSyDplKxz-QbxSu0cGEp___njgyzgU8IxyRE",
@@ -63,6 +63,7 @@
           "defaultChannel": "openbook-duty"
         }
       ]
-    ]
+    ],
+    "owner": "openbook1"
   }
 }
